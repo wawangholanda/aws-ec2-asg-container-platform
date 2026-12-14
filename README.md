@@ -84,9 +84,13 @@ Pin the include and `PLATFORM_TEMPLATE_REF` to the same reviewed release tag. Co
 - [Validation guide](docs/validation.md)
 - [Source map and update process](docs/source-map.md)
 
-## Current status
+## Implementation and adoption
 
-This is a reusable platform reference and proposal implementation. A completed live AWS deployment or production canary is **not** claimed. See the [validation guide](docs/validation.md) for what has to be checked and what static/mock validation can—and cannot—prove.
+This repository provides reusable Terraform components, deployment examples, and GitLab CI/CD templates for an EC2 Auto Scaling container platform. It is intended as a practical starting point for teams that want to adopt or adapt this deployment pattern.
+
+Every AWS environment has its own account, network, security, and operational requirements. I can help review the target architecture, adapt the configuration to an existing or new VPC, implement the deployment workflow, and validate it in the customer's AWS environment.
+
+The repository documents the implementation approach and validation boundaries. Environment-specific deployment evidence and operational results can be added as those validations are carried out.
 
 ## Support the project
 
