@@ -1,0 +1,26 @@
+stages:
+  - validate
+
+terraform_static_validation:
+  stage: validate
+  image:
+    name: hashicorp/terraform:1.9.8
+    entrypoint: [""]
+  script:
+    - cd terraform
+    - terraform fmt -check -recursive
+    - terraform init -backend=false -input=false
+    - terraform validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE'
+
+routing_input_validation:
+  stage: validate
+  image: bash:5.2
+  script:
+    - bash scripts/validate-routing.sh
+  variables:
+    ACTIVE_SLOT: "blue"
+    CANDIDATE_SLOT: "green"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE'
