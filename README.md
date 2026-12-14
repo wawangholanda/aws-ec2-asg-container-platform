@@ -4,6 +4,51 @@ Reusable Terraform and GitLab CI/CD components for deploying containerized appli
 
 > **Project documentation:** start at the [Documentation Hub](docs/README.md). Architecture decisions, detailed configuration, safety boundaries, and operational procedures live there—not in this README.
 
+## Architecture at a glance
+
+The platform uses one EC2 Auto Scaling Group with Blue and Green application slots. Public and private clients enter through separate load balancers, while GitLab CI/CD deploys and validates a candidate release before coordinated traffic promotion.
+
+~~~mermaid
+flowchart TB
+    Dev["Application repository"] --> CI["GitLab CI/CD<br/>Reusable platform template"]
+    CI --> Registry["Container registry"]
+    CI --> Infra["Terraform<br/>Infrastructure lifecycle"]
+
+    subgraph AWS["AWS environment"]
+        subgraph Traffic["Application entry points"]
+            Public["Public ALB"]
+            Internal["Internal ALB"]
+        end
+
+        subgraph Fleet["EC2 Auto Scaling Group"]
+            Blue["Blue application slot"]
+            Green["Green application slot"]
+            Health["Instance health endpoint"]
+        end
+
+        Public --> PubBlue["Public Blue TG"]
+        Public --> PubGreen["Public Green TG"]
+        Internal --> IntBlue["Internal Blue TG"]
+        Internal --> IntGreen["Internal Green TG"]
+        Internal --> HealthTG["Dedicated Health TG"]
+
+        PubBlue --> Blue
+        PubGreen --> Green
+        IntBlue --> Blue
+        IntGreen --> Green
+        HealthTG --> Health
+    end
+
+    Registry --> Blue
+    Registry --> Green
+    Infra -. "provisions and configures" .-> AWS
+    CI -. "deploy, validate, promote / rollback" .-> Fleet
+~~~
+
+**Release principle:** deploy the candidate to the inactive slot, validate it, then coordinate the production listener switch across Public and Internal ALBs. The dedicated Health Target Group is separate from the four application Target Groups and provides the ASG health signal.
+
+For the detailed topology, component responsibilities, and deployment boundaries, see [Architecture](docs/architecture.md) and [Blue/Green deployment](docs/blue-green-deployment.md).
+
 ## Quick walkthrough
 
 ### 1. Get the repository
@@ -12,8 +57,6 @@ Reusable Terraform and GitLab CI/CD components for deploying containerized appli
 git clone https://github.com/wawangholanda/aws-ec2-asg-container-platform.git
 cd aws-ec2-asg-container-platform
 ```
-
-The repository is currently private. The clone and remote-include examples become available to external users after public release or through an approved mirror.
 
 ### 2. Choose how to provision the network
 
