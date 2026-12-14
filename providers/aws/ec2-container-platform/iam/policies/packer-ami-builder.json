@@ -1,0 +1,331 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DescribePackerBuildInputsAndOutputs",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeRegions",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstances",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeVolumes"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "LaunchOnlyApprovedCanonicalUbuntuAmi",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3::image/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:Owner": "099720109477",
+          "ec2:ImageType": "machine",
+          "ec2:RootDeviceType": "ebs",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "LaunchOnlyFromApprovedSubnet",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:subnet/__PACKER_SUBNET_ID__"
+    },
+    {
+      "Sid": "LaunchOnlyWithApprovedBuilderSecurityGroup",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:security-group/__PACKER_SECURITY_GROUP_ID__"
+    },
+    {
+      "Sid": "LaunchOnlyWithApprovedBuilderKeyPair",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:key-pair/__PACKER_KEYPAIR_NAME__"
+    },
+    {
+      "Sid": "LaunchTaggedPackerBuilderInstancesOnly",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:InstanceType": [
+            "t4g.small",
+            "t3.small"
+          ],
+          "ec2:Region": "ap-southeast-3"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        },
+        "Null": {
+          "aws:RequestTag/Service": "false",
+          "aws:RequestTag/ApplicationRelease": "false",
+          "aws:RequestTag/Name": "false"
+        }
+      }
+    },
+    {
+      "Sid": "LaunchOnlyTaggedEncryptedGp3BuilderVolume",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:volume/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:VolumeType": "gp3",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "Bool": {
+          "ec2:Encrypted": "true"
+        },
+        "NumericEquals": {
+          "ec2:VolumeSize": "16"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LaunchBuilderNetworkInterfaceOnlyInApprovedSubnet",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:network-interface/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:Subnet": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:subnet/__PACKER_SUBNET_ID__",
+          "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:vpc/__PACKER_VPC_ID__",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "Bool": {
+          "ec2:AssociatePublicIpAddress": "true"
+        }
+      }
+    },
+    {
+      "Sid": "UseOnlyCanonicalUbuntuSourceSnapshots",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-southeast-3::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:Owner": "099720109477",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "StopAndTerminateOnlyPackerBuilderInstances",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:StopInstances",
+        "ec2:TerminateInstances"
+      ],
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "CreateAmiOnlyFromTaggedPackerBuilder",
+      "Effect": "Allow",
+      "Action": "ec2:CreateImage",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "CreateTaggedPackerAmiAndSnapshots",
+      "Effect": "Allow",
+      "Action": "ec2:CreateImage",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3::image/*",
+        "arn:aws:ec2:ap-southeast-3::snapshot/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        },
+        "Null": {
+          "aws:RequestTag/Service": "false",
+          "aws:RequestTag/ApplicationRelease": "false",
+          "aws:RequestTag/Name": "false"
+        }
+      }
+    },
+    {
+      "Sid": "TagBuilderInstanceNetworkInterfaceAndVolumesAtLaunch",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:instance/*",
+        "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:network-interface/*",
+        "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": "RunInstances",
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        },
+        "Null": {
+          "aws:RequestTag/Service": "false",
+          "aws:RequestTag/ApplicationRelease": "false",
+          "aws:RequestTag/Name": "false"
+        }
+      }
+    },
+    {
+      "Sid": "TagAmiAndSnapshotsAtCreation",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3::image/*",
+        "arn:aws:ec2:ap-southeast-3::snapshot/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": "CreateImage",
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        },
+        "Null": {
+          "aws:RequestTag/Service": "false",
+          "aws:RequestTag/ApplicationRelease": "false",
+          "aws:RequestTag/Name": "false"
+        }
+      }
+    },
+    {
+      "Sid": "AddMetadataTagsOnlyToPackerAmiAndSnapshots",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3::image/*",
+        "arn:aws:ec2:ap-southeast-3::snapshot/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "aws:RequestTag/ManagedBy": "Packer",
+          "aws:RequestTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ManagedBy",
+            "Platform",
+            "Service",
+            "ApplicationRelease",
+            "Name"
+          ]
+        },
+        "Null": {
+          "aws:RequestTag/Service": "false",
+          "aws:RequestTag/ApplicationRelease": "false",
+          "aws:RequestTag/Name": "false"
+        }
+      }
+    },
+    {
+      "Sid": "DeleteOnlyPackerOwnedOrphanedVolumes",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteVolume",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:volume/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "DeregisterOnlyPackerOwnedAmiOnFailedBuildCleanup",
+      "Effect": "Allow",
+      "Action": "ec2:DeregisterImage",
+      "Resource": "arn:aws:ec2:ap-southeast-3::image/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    },
+    {
+      "Sid": "DeleteOnlyPackerOwnedSnapshotsOnFailedBuildCleanup",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteSnapshot",
+      "Resource": "arn:aws:ec2:ap-southeast-3::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ManagedBy": "Packer",
+          "aws:ResourceTag/Platform": "ec2-container-platform",
+          "ec2:Region": "ap-southeast-3"
+        }
+      }
+    }
+  ]
+}

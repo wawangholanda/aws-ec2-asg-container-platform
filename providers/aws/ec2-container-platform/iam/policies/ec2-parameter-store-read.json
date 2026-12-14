@@ -1,0 +1,42 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadServiceRuntimeAndDeploymentMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/env",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/env",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/image",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/version",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/image",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/version",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/runtime/*",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/deployment/state"
+      ]
+    },
+    {
+      "Sid": "DecryptOnlyServiceEnvironmentParameters",
+      "Effect": "Allow",
+      "Action": [
+        "kms:Decrypt"
+      ],
+      "Resource": "arn:aws:kms:ap-southeast-3:__AWS_ACCOUNT_ID__:key/__SSM_PARAMETER_KMS_KEY_ID__",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.ap-southeast-3.amazonaws.com"
+        },
+        "StringLike": {
+          "kms:EncryptionContext:PARAMETER_ARN": [
+            "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/env",
+            "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/env",
+            "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/runtime/registry-auth"
+          ]
+        }
+      }
+    }
+  ]
+}

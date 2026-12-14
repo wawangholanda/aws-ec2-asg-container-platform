@@ -1,69 +1,75 @@
 # Validation Guide
 
-## What is validated in this repository
+## Local shell regression tests
 
-The current validation pipeline checks Terraform formatting and static configuration validity, then tests the Blue/Green active/candidate input guard. These checks do not contact AWS and do not prove that the architecture has been deployed.
+Requirements: Bash, jq, find, and ShellCheck for the complete CI check. The CI image installs GNU coreutils for null-delimited sorting.
 
-## Local Terraform checks
+```bash
+bash tests/aws-ec2-container-platform/run-shell-validation.sh
+```
+
+The suite checks:
+- Bash syntax for the test scripts and vendored CI/CD shell assets.
+- Safe deployment defaults and generic approval rules in the GitLab template.
+- Paired Public/Internal ALB routing behavior with a mocked AWS CLI.
+- Deployment orchestration, candidate health failures, rollback and state restoration.
+- Capacity safety gates for Target Tracking scale-in, scheduled scaling, AMI refresh and instance-type refresh.
+
+The tests use mocked AWS CLI responses. They do not require AWS credentials and do not create or modify AWS resources.
+
+## Terraform validation
 
 Run from the repository root:
 
 ```bash
-bash scripts/terraform-check.sh
+terraform fmt -check -recursive
+terraform -chdir=terraform init -backend=false -input=false
+terraform -chdir=terraform validate
+
+terraform -chdir=providers/aws/ec2-container-platform/terraform/examples/new-vpc init -backend=false -input=false
+terraform -chdir=providers/aws/ec2-container-platform/terraform/examples/new-vpc validate
+
+terraform -chdir=providers/aws/ec2-container-platform/terraform/examples/existing-vpc init -backend=false -input=false
+terraform -chdir=providers/aws/ec2-container-platform/terraform/examples/existing-vpc validate
+
+terraform -chdir=providers/aws/ec2-container-platform/terraform/stacks/ec2-container-platform init -backend=false -input=false
+terraform -chdir=providers/aws/ec2-container-platform/terraform/stacks/ec2-container-platform validate
 ```
 
-The script runs:
-1. `terraform fmt -check -recursive`
-2. `terraform init -backend=false -input=false`
-3. `terraform validate`
+The validation pipeline uses Terraform 1.15.8 and disables the backend during initialization. No Terraform apply is performed. The new-VPC and existing-VPC examples must be reviewed independently because their network ownership and lifecycle are different.
 
-The backend is disabled during initialization. No AWS resources are created or changed.
+## Packer validation
 
-## Local routing-input checks
+The root validation pipeline has a separate Packer static-validation job. It installs Packer 1.16.3, verifies the downloaded binary checksum, runs `packer init`, `packer fmt -check` and `packer validate` with non-secret placeholder inputs. The application pipeline's AMI job uses the same pinned Packer version and builds/inspects an AMI only when the protected AWS deployment gates permit it. An actual build consumes AWS resources and requires explicit authorization.
 
-Valid candidate pair:
+## GitLab CI Lint
 
-```bash
-ACTIVE_SLOT=blue CANDIDATE_SLOT=green bash scripts/validate-routing.sh
-```
+Run GitLab CI Lint against:
+1. The exact release-tagged remote include.
+2. The consuming application's `.gitlab-ci.yml`.
+3. The merged configuration after application variables and test jobs are included.
 
-Reverse pair:
+A passing YAML parser or local mock test is not a substitute for GitLab CI Lint.
 
-```bash
-ACTIVE_SLOT=green CANDIDATE_SLOT=blue ./scripts/validate-routing.sh
-```
+## Evidence
 
-Invalid same-slot pair (expected to fail):
+Capture genuine results after execution:
+- Terraform fmt/init/validate logs for each root.
+- Shell mock test output.
+- GitLab CI Lint result and pipeline overview.
+- Sanitized job logs for a successful offline validation run.
+- AWS console or CloudTrail evidence only after an authorized live test.
 
-```bash
-ACTIVE_SLOT=blue CANDIDATE_SLOT=blue ./scripts/validate-routing.sh
-```
+Do not fabricate screenshots or label mock results as AWS deployment evidence.
 
-Invalid slot name (expected to fail):
+## What static and mock validation cannot prove
 
-```bash
-ACTIVE_SLOT=blue CANDIDATE_SLOT=yellow ./scripts/validate-routing.sh
-```
+- IAM policy behavior and GitLab OIDC federation in the target account.
+- SSM connectivity, permissions, and document execution on real EC2 instances.
+- Packer networking, AMI boot behavior, architecture compatibility and cleanup in AWS.
+- Dedicated Health Target Group readiness and ASG replacement behavior.
+- Actual Public/Internal ALB listener promotion and rollback in AWS.
+- ASG termination draining, Lambda lifecycle-hook behavior, scale-out and scale-in under load.
+- Production availability, security, cost or performance objectives.
 
-These tests validate input constraints only. They do not inspect or change ALB listener rules.
-
-## Evidence collection
-
-After running the checks, save genuine outputs and screenshots in the matching `evidence/` subdirectory:
-
-- Terraform: terminal output for fmt, init, and validate.
-- Routing: terminal output for valid and expected-failure cases.
-- Pipeline: GitLab pipeline overview and job logs from an actual successful run.
-- Screenshots: selected, sanitized visuals suitable for the portfolio or LinkedIn post.
-
-Use filenames that include the check and date, for example `terraform-validate-YYYY-MM-DD.png`. Do not add screenshots from an unrun test, fabricated AWS console screens, credentials, account IDs, or customer data.
-
-## What this validation does not prove
-
-- AWS resources were provisioned successfully.
-- EC2 instances joined an Auto Scaling Group.
-- ALB target health or listener promotion works in AWS.
-- Container deployment, scaling behavior, or rollback works end to end.
-- Production availability, security, or performance objectives have been met.
-
-Those require a separate AWS implementation and environment-level test plan.
+Those require an explicitly authorized AWS test account, a reviewed Terraform plan, a cost/cleanup plan and a controlled canary.

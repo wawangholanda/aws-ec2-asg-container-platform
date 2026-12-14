@@ -1,0 +1,26 @@
+[Unit]
+Description=EC2 Container Platform active-slot readiness agent
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=ecp-health
+Group=ecp-health
+EnvironmentFile=-/etc/ecp-health-agent.env
+ExecStart=/usr/bin/python3 /usr/local/lib/ecp-health-agent/health_agent.py
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

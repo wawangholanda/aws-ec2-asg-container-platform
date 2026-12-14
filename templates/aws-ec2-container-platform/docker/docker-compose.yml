@@ -1,0 +1,28 @@
+---
+version: '3.8'
+services:
+  app:
+    image: $DOCKER_IMAGE
+    container_name: $CONTAINER_NAME
+    ports:
+      - "${HOST_PORT}:${CONTAINER_PORT}"
+    env_file:
+      - .env
+    restart: unless-stopped
+    dns: [8.8.8.8, 1.1.1.1]
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+  migrate:
+    image: $DOCKER_IMAGE
+    env_file:
+      - .env
+    command: ["migrate", "up"]
+    dns: [8.8.8.8, 1.1.1.1]
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"

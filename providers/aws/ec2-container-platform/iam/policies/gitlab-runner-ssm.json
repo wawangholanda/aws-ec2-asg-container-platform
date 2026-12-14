@@ -1,0 +1,177 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UseRestrictedPlatformDeploymentDocument",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:document/EC2ContainerPlatform-Deploy-v1"
+    },
+    {
+      "Sid": "SendCommandToTaggedServiceInstances",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "ssm:resourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "ReadRunCommandStatus",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DiscoverTaggedServiceInstances",
+      "Effect": "Allow",
+      "Action": "ec2:DescribeInstances",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadAndSwitchLoadBalancer",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DescribeTargetHealth",
+        "elasticloadbalancing:DescribeRules"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PublishApplicationDeploymentMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:PutParameter"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/image",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/staging/app/version",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/image",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/production/app/version"
+      ]
+    },
+    {
+      "Sid": "ReadPlatformAsgIdentity",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/identity/auto_scaling_group_name",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/identity/launch_template_id",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/launch_template/instance_type"
+      ]
+    },
+    {
+      "Sid": "DescribeAsgAndScalingActions",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:DescribeAutoScalingGroups"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PublishPlatformAsgMetadata",
+      "Effect": "Allow",
+      "Action": "ssm:PutParameter",
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/launch_template/version",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/launch_template/ami_id"
+      ]
+    },
+    {
+      "Sid": "InspectEc2AndLaunchTemplateForAmiRefresh",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeImages",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeLaunchTemplates",
+        "ec2:DescribeLaunchTemplateVersions",
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeVolumes",
+        "ec2:DescribeSnapshots",
+        "ec2:DescribeAvailabilityZones"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreatePlatformLaunchTemplateVersion",
+      "Effect": "Allow",
+      "Action": "ec2:CreateLaunchTemplateVersion",
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:launch-template/your-launch-template-id"
+    },
+    {
+      "Sid": "ReadPlatformAsgInstanceRefreshStatus",
+      "Effect": "Allow",
+      "Action": "autoscaling:DescribeInstanceRefreshes",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManagePlatformAsgInstanceRefresh",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:UpdateAutoScalingGroup",
+        "autoscaling:StartInstanceRefresh",
+        "autoscaling:RollbackInstanceRefresh"
+      ],
+      "Resource": "arn:aws:autoscaling:ap-southeast-3:__AWS_ACCOUNT_ID__:autoScalingGroup:*:autoScalingGroupName/your-asg-name",
+      "Condition": {
+        "StringEquals": {
+          "autoscaling:ResourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "ModifyOnlyPlatformListenerRules",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:ModifyRule",
+        "elasticloadbalancing:SetRulePriorities"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:listener-rule/app/your-platform-name-public/*/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:listener-rule/app/your-platform-name-internal/*/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "DeregisterOnlyPlatformBlueGreenTargets",
+      "Effect": "Allow",
+      "Action": "elasticloadbalancing:DeregisterTargets",
+      "Resource": [
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:targetgroup/your-platform-name-pub-blue/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:targetgroup/your-platform-name-pub-green/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:targetgroup/your-platform-name-int-blue/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:__AWS_ACCOUNT_ID__:targetgroup/your-platform-name-int-green/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "ReadPlatformDeploymentState",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/deployment/state"
+    },
+    {
+      "Sid": "UpdatePlatformDeploymentState",
+      "Effect": "Allow",
+      "Action": "ssm:PutParameter",
+      "Resource": "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/deployment/state"
+    }
+  ]
+}

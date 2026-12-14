@@ -1,0 +1,558 @@
+---
+# Reusable GitLab CI/CD template for EC2 container deployments.
+# Consumer projects define their own test job and service-specific variables.
+stages:
+  - test
+  - build
+  - staging
+  - production
+  - create_ami_validate
+  - configure_asg
+  - configure_scaling
+  - admin_asg
+
+variables:
+  DOCKER_BUILDKIT: "1"
+  # SERVICE_NAME is application-specific and must be defined by the consuming project.
+  AWS_REGION: ""
+  AWS_DEFAULT_REGION: ""
+  HARBOR_HOST: ""
+  PLATFORM_TEMPLATE_REF: "main"
+  PLATFORM_TEMPLATE_GIT_URL: "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git"
+  # Use the explicitly configured deployment runner for this platform pipeline.
+  PLATFORM_RUNNER_TAG: "deployment-runner"
+  # Migrations run once on a single SSM-managed instance only when explicitly enabled.
+  RUN_DATABASE_MIGRATIONS: "false"
+  # Explicit opt-in shown in Run pipeline. Keep false for mock/preview runs.
+  ENABLE_AWS_DEPLOYMENT:
+    value: "false"
+    options:
+      - "false"
+      - "true"
+    description: "Enable real AWS deployment jobs only with separate approval and readiness gates."
+  # Run pipeline action selector; ordinary CI pipelines leave this as none.
+  PIPELINE_ACTION:
+    value: "none"
+    options:
+      - "none"
+      - "change_instance_type"
+      - "configure_target_tracking"
+      - "disable_target_tracking"
+      - "create_scheduled_scaling"
+      - "update_scheduled_scaling"
+      - "delete_scheduled_scaling"
+    description: "Administrator action. Choose one action for this Run pipeline."
+  TARGET_INSTANCE_TYPE:
+    value: "t4g.small__2CPU_2GRAM_UpTo5Gbps"
+    options:
+      - "t4g.small__2CPU_2GRAM_UpTo5Gbps"
+      - "t4g.medium__2CPU_4GRAM_UpTo5Gbps"
+      - "t4g.large__2CPU_8GRAM_UpTo5Gbps"
+      - "t4g.xlarge__4CPU_16GRAM_UpTo5Gbps"
+      - "m6g.large__2CPU_8GRAM_UpTo10Gbps"
+      - "m6g.xlarge__4CPU_16GRAM_UpTo10Gbps"
+      - "m7g.large__2CPU_8GRAM_UpTo12.5Gbps"
+      - "m7g.xlarge__4CPU_16GRAM_UpTo12.5Gbps"
+      - "m8g.large__2CPU_8GRAM_UpTo12.5Gbps"
+      - "m8g.xlarge__4CPU_16GRAM_UpTo12.5Gbps"
+      - "c6g.large__2CPU_4GRAM_UpTo10Gbps"
+      - "c6g.xlarge__4CPU_8GRAM_UpTo10Gbps"
+      - "c7g.large__2CPU_4GRAM_UpTo12.5Gbps"
+      - "c7g.xlarge__4CPU_8GRAM_UpTo12.5Gbps"
+      - "c7gn.large__2CPU_4GRAM_UpTo30Gbps"
+      - "c7gn.xlarge__4CPU_8GRAM_UpTo40Gbps"
+      - "c8g.large__2CPU_4GRAM_UpTo12.5Gbps"
+      - "c8g.xlarge__4CPU_8GRAM_UpTo12.5Gbps"
+      - "r6g.large__2CPU_16GRAM_UpTo10Gbps"
+      - "r6g.xlarge__4CPU_32GRAM_UpTo10Gbps"
+      - "r7g.large__2CPU_16GRAM_UpTo12.5Gbps"
+      - "r7g.xlarge__4CPU_32GRAM_UpTo12.5Gbps"
+      - "r8g.large__2CPU_16GRAM_UpTo12.5Gbps"
+      - "r8g.xlarge__4CPU_32GRAM_UpTo12.5Gbps"
+      - "i4g.large__2CPU_16GRAM_UpTo10Gbps"
+      - "i4g.xlarge__4CPU_32GRAM_UpTo10Gbps"
+      - "im4gn.large__2CPU_8GRAM_UpTo25Gbps"
+      - "im4gn.xlarge__4CPU_16GRAM_UpTo25Gbps"
+      - "is4gen.large__2CPU_12GRAM_UpTo25Gbps"
+      - "is4gen.xlarge__4CPU_24GRAM_UpTo25Gbps"
+      - "g5g.xlarge__4CPU_8GRAM_UpTo10Gbps"
+      - "g5g.2xlarge__8CPU_16GRAM_UpTo10Gbps"
+      - "g5g.4xlarge__16CPU_32GRAM_UpTo10Gbps"
+    description: "Select instance and view its vCPU, RAM (GiB), and maximum network bandwidth. The pipeline extracts the instance type before AWS CLI execution."
+  TARGET_CPU_PERCENT:
+    value: "50"
+    options: ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"]
+    description: "Target average ASG CPU percentage; used by configure_target_tracking."
+  SCHEDULE_RECURRENCE:
+    value: "0 8 * * 6"
+    description: "Five-field cron expression: minute hour day-of-month month day-of-week."
+  SCHEDULE_MIN_CAPACITY:
+    value: "1"
+    description: "Minimum ASG capacity after the scheduled action."
+  SCHEDULE_DESIRED_CAPACITY:
+    value: "2"
+    description: "Desired ASG capacity after the scheduled action."
+  # Secondary guard: project-level ENABLE_AWS_DEPLOYMENT overrides must not alone enable AWS jobs.
+  # Set only after explicit written authorization for the target environment.
+  AWS_DEPLOYMENT_APPROVAL: ""
+  ASG_BOOTSTRAP_RECONCILIATION_READY: "false"
+  # Keep automatic scale-in disabled until the ASG termination drain hook passes an AWS canary.
+  TARGET_TRACKING_DISABLE_SCALE_IN: "true"
+  ASG_SCALE_IN_DRAINING_READY: "false"
+  
+  # Select arm64 for AWS Graviton or amd64 for x86-64 targets.
+  # The build runner itself may remain AMD64 for either target.
+  TARGET_ARCHITECTURE: "arm64"
+  AMI_BUILD_INSTANCE_TYPE: ""
+  AMI_VALIDATE_INSTANCE_TYPE: ""
+  PACKER_VERSION: "1.16.3"
+  ASG_INSTANCE_WARMUP_SECONDS: "300"
+  ASG_MIN_HEALTHY_PERCENTAGE: "100"
+  ASG_MAX_HEALTHY_PERCENTAGE: "110"
+  ASG_REFRESH_TIMEOUT_SECONDS: "7200"
+  ASG_REFRESH_POLL_SECONDS: "30"
+  # Set true only after every replacement EC2 can reconcile the active app state at boot.
+  GPU_RUNTIME_READY: "false"
+
+default:
+  tags:
+    - $PLATFORM_RUNNER_TAG
+
+# The consuming application owns its test job. This template starts at build.
+build_and_push:
+  stage: build
+  image: docker:29-cli
+  before_script:
+    - apk add --no-cache jq
+  script:
+    - |
+      set -eu
+      : "${HARBOR_HOST:?Set HARBOR_HOST}"
+      : "${CI_PROJECT_NAME:?CI_PROJECT_NAME is required}"
+      # Harbor image paths must include both the Harbor project and repository.
+      # Default the Harbor project to the GitLab project name; allow an explicit
+      # HARBOR_PROJECT override when the Harbor namespace differs.
+      HARBOR_PROJECT="${HARBOR_PROJECT:-$CI_PROJECT_NAME}"
+      IMAGE_REPOSITORY="${HARBOR_HOST}/${HARBOR_PROJECT}/${CI_PROJECT_NAME}"
+      : "${HARBOR_USER_BUILD:?Set HARBOR_USER_BUILD}"
+      : "${HARBOR_TOKEN_BUILD:?Set HARBOR_TOKEN_BUILD}"
+      case "${TARGET_ARCHITECTURE:-arm64}" in
+        arm64) IMAGE_PLATFORM="linux/arm64" ;;
+        amd64) IMAGE_PLATFORM="linux/amd64" ;;
+        *) echo "ERROR: TARGET_ARCHITECTURE must be arm64 or amd64." >&2; exit 1 ;;
+      esac
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        IMAGE_TAG="$CI_COMMIT_TAG"
+        APP_VERSION="$CI_COMMIT_TAG"
+      else
+        IMAGE_TAG="development-$CI_COMMIT_SHORT_SHA"
+        APP_VERSION="$CI_COMMIT_SHORT_SHA"
+      fi
+      IMAGE_TAG_REF="$IMAGE_REPOSITORY:$IMAGE_TAG"
+      command -v docker >/dev/null 2>&1 || { echo "ERROR: docker is required." >&2; exit 1; }
+      docker buildx version >/dev/null 2>&1 || { echo "ERROR: Docker Buildx is required for platform-aware builds." >&2; exit 1; }
+      command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to capture the immutable image digest." >&2; exit 1; }
+      echo "$HARBOR_TOKEN_BUILD" | docker login "$HARBOR_HOST" --username "$HARBOR_USER_BUILD" --password-stdin
+      trap 'docker logout "$HARBOR_HOST" >/dev/null 2>&1 || true' EXIT
+      docker buildx build --pull --platform "$IMAGE_PLATFORM" --tag "$IMAGE_TAG_REF" --metadata-file build-metadata.json --push .
+      IMAGE_DIGEST="$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' build-metadata.json)"
+      IMAGE_REF="$IMAGE_REPOSITORY@$IMAGE_DIGEST"
+      {
+        printf 'IMAGE_REF=%s\n' "$IMAGE_REF"
+        printf 'IMAGE_REPOSITORY=%s\n' "$IMAGE_REPOSITORY"
+        printf 'IMAGE_TAG_REF=%s\n' "$IMAGE_TAG_REF"
+        printf 'IMAGE_DIGEST=%s\n' "$IMAGE_DIGEST"
+        printf 'IMAGE_TAG=%s\n' "$IMAGE_TAG"
+        printf 'APP_VERSION=%s\n' "$APP_VERSION"
+      } > build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^stable-v/'
+    - if: '$CI_COMMIT_BRANCH == "development"'
+
+.deploy_template:
+  image: ubuntu:24.04
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq awscli ca-certificates git jq
+    - |
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${AWS_ROLE_ARN:?Set AWS_ROLE_ARN to the least-privilege GitLab OIDC role ARN}"
+      export AWS_DEFAULT_REGION="$AWS_REGION"
+      ASSUME_ROLE_OUTPUT="$(aws sts assume-role-with-web-identity --role-arn "$AWS_ROLE_ARN" --role-session-name "gitlab-$CI_PROJECT_ID-$CI_PIPELINE_ID" --web-identity-token "$AWS_ID_TOKEN" --duration-seconds 3600 --region "$AWS_REGION" --output json)"
+      export AWS_ACCESS_KEY_ID="$(jq -er '.Credentials.AccessKeyId' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SECRET_ACCESS_KEY="$(jq -er '.Credentials.SecretAccessKey' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
+      unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
+      aws sts get-caller-identity --region "$AWS_REGION"
+  script:
+    - |
+      set -euo pipefail
+      : "${DEPLOY_PARAMETER_NAME:?Set DEPLOY_PARAMETER_NAME}"
+      : "${SERVICE_NAME:?Set SERVICE_NAME}"
+      : "${IMAGE_REF:?Missing immutable image reference from build_and_push}"
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${APP_VERSION:?APP_VERSION was not passed from build_and_push}"
+      : "${PUBLIC_TG_BLUE_ARN:?Set PUBLIC_TG_BLUE_ARN}"
+      : "${PUBLIC_TG_GREEN_ARN:?Set PUBLIC_TG_GREEN_ARN}"
+      : "${INTERNAL_TG_BLUE_ARN:?Set INTERNAL_TG_BLUE_ARN}"
+      : "${INTERNAL_TG_GREEN_ARN:?Set INTERNAL_TG_GREEN_ARN}"
+      : "${PUBLIC_STAGING_RULE_ARN:?Set PUBLIC_STAGING_RULE_ARN}"
+      : "${INTERNAL_STAGING_RULE_ARN:?Set INTERNAL_STAGING_RULE_ARN}"
+      : "${PUBLIC_PRODUCTION_RULE_ARN:?Set PUBLIC_PRODUCTION_RULE_ARN}"
+      : "${INTERNAL_PRODUCTION_RULE_ARN:?Set INTERNAL_PRODUCTION_RULE_ARN}"
+      : "${PLATFORM_TEMPLATE_REF:=main}"
+      command -v git >/dev/null 2>&1 || { echo "ERROR: git is required to fetch shared assets." >&2; exit 1; }
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
+      mkdir -p cicd/scripts cicd/docker
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/deploy-via-ssm.sh cicd/scripts/
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/alb-routing.sh cicd/scripts/
+      chmod 0755 cicd/scripts/deploy-via-ssm.sh cicd/scripts/alb-routing.sh
+      bash cicd/scripts/deploy-via-ssm.sh "$IMAGE_REF" "$DEPLOY_PARAMETER_NAME"
+      command -v aws >/dev/null 2>&1 || { echo "ERROR: AWS CLI is required to publish deployment metadata." >&2; exit 1; }
+      if [[ "$DEPLOY_ENVIRONMENT" == "staging" ]]; then
+        METADATA_PREFIX="/ec2-container-platform/services/${SERVICE_NAME}/staging/app"
+        aws ssm put-parameter --region "$AWS_REGION" --name "$METADATA_PREFIX/image" --type String --value "$IMAGE_REF" --overwrite
+        aws ssm put-parameter --region "$AWS_REGION" --name "$METADATA_PREFIX/version" --type String --value "$APP_VERSION" --overwrite
+        echo "Published staging metadata: $METADATA_PREFIX/{image,version}"
+      else
+        echo "Production image/version are published atomically in deployment/state by deploy-via-ssm.sh."
+      fi
+  allow_failure: false
+  resource_group: "${SERVICE_NAME}-blue-green-deployment"
+  interruptible: false
+
+deploy_staging:
+  extends: .deploy_template
+  stage: staging
+  needs:
+    - job: build_and_push
+      artifacts: true
+  environment:
+    name: staging
+  variables:
+    DEPLOY_ENVIRONMENT: "staging"
+    DEPLOY_PARAMETER_NAME: "/ec2-container-platform/services/${SERVICE_NAME}/staging/app/env"
+  rules:
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_COMMIT_BRANCH == "development"'
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_COMMIT_TAG =~ /^stable-v/'
+
+deploy_production:
+  extends: .deploy_template
+  stage: production
+  needs:
+    - job: build_and_push
+      artifacts: true
+    - job: deploy_staging
+      artifacts: false
+  environment:
+    name: production
+  variables:
+    DEPLOY_ENVIRONMENT: "production"
+    DEPLOY_PARAMETER_NAME: "/ec2-container-platform/services/${SERVICE_NAME}/production/app/env"
+  rules:
+    # Stable release tags promote the exact image tested in staging automatically.
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_COMMIT_TAG =~ /^stable-v/'
+    - when: never
+
+# Build a clean runtime AMI from Canonical Ubuntu. Never snapshot a live
+# application instance: that could bake environment secrets or stale containers.
+create_ami_validate:
+  stage: create_ami_validate
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  image: ubuntu:24.04
+  needs:
+    - job: deploy_production
+      artifacts: false
+  script:
+    - |
+      set -Eeuo pipefail
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${PACKER_SUBNET_ID:?Set PACKER_SUBNET_ID to a public subnet with internet access}"
+      : "${PACKER_SSH_CIDR:?Set PACKER_SSH_CIDR to the runner's public egress IPv4 CIDR}"
+      : "${SERVICE_NAME:?Set SERVICE_NAME}"
+      case "${TARGET_ARCHITECTURE:-arm64}" in
+        arm64)
+          IMAGE_PLATFORM="linux/arm64"
+          EXPECTED_AMI_ARCHITECTURE="arm64"
+          AMI_BUILD_INSTANCE_TYPE="${AMI_BUILD_INSTANCE_TYPE:-t4g.small}"
+          AMI_VALIDATE_INSTANCE_TYPE="${AMI_VALIDATE_INSTANCE_TYPE:-t4g.small}"
+          ;;
+        amd64)
+          IMAGE_PLATFORM="linux/amd64"
+          EXPECTED_AMI_ARCHITECTURE="x86_64"
+          AMI_BUILD_INSTANCE_TYPE="${AMI_BUILD_INSTANCE_TYPE:-t3.small}"
+          AMI_VALIDATE_INSTANCE_TYPE="${AMI_VALIDATE_INSTANCE_TYPE:-t3.small}"
+          ;;
+        *) echo "ERROR: TARGET_ARCHITECTURE must be arm64 or amd64." >&2; exit 1 ;;
+      esac
+      AMI_ARCHITECTURE="$EXPECTED_AMI_ARCHITECTURE"
+      : "${PACKER_VERSION:=1.16.3}"
+
+      apt-get update
+      apt-get install -y --no-install-recommends awscli ca-certificates curl git jq unzip
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${AWS_ROLE_ARN:?Set AWS_ROLE_ARN to the least-privilege GitLab OIDC role ARN}"
+      export AWS_DEFAULT_REGION="$AWS_REGION"
+      ASSUME_ROLE_OUTPUT="$(aws sts assume-role-with-web-identity --role-arn "$AWS_ROLE_ARN" --role-session-name "gitlab-$CI_PROJECT_ID-$CI_PIPELINE_ID" --web-identity-token "$AWS_ID_TOKEN" --duration-seconds 3600 --region "$AWS_REGION" --output json)"
+      export AWS_ACCESS_KEY_ID="$(jq -er '.Credentials.AccessKeyId' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SECRET_ACCESS_KEY="$(jq -er '.Credentials.SecretAccessKey' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
+      unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
+      aws sts get-caller-identity --region "$AWS_REGION"
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
+      mkdir -p packer/scripts
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/ec2-container-platform.pkr.hcl packer/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/install-runtime.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/health_agent.py packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-health-agent.service packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-reconcile.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-deregister-targets.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-reconcile.service packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-deploy.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-deploy-application.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-deploy-health-sync.sh packer/scripts/
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/ecp-deploy-cleanup.sh packer/scripts/
+      mkdir -p packer/files
+      cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/files/docker-compose.yml packer/files/
+      chmod 0755 packer/scripts/install-runtime.sh
+      [[ "$AMI_ARCHITECTURE" == "$EXPECTED_AMI_ARCHITECTURE" ]] || {
+        echo "ERROR: AMI architecture selection is inconsistent with TARGET_ARCHITECTURE=$TARGET_ARCHITECTURE." >&2
+        exit 1
+      }
+      PACKER_ARCH="$(dpkg --print-architecture)"
+      case "$PACKER_ARCH" in amd64) PACKER_ARCH=amd64 ;; arm64) PACKER_ARCH=arm64 ;; *) echo "ERROR: Unsupported runner architecture: $PACKER_ARCH" >&2; exit 1 ;; esac
+      curl --fail --silent --show-error --location "https://releases.hashicorp.com/packer/${PACKER_VERSION}/packer_${PACKER_VERSION}_linux_${PACKER_ARCH}.zip" -o /tmp/packer.zip
+      curl --fail --silent --show-error --location "https://releases.hashicorp.com/packer/${PACKER_VERSION}/packer_${PACKER_VERSION}_SHA256SUMS" -o /tmp/packer_SHA256SUMS
+      grep "packer_${PACKER_VERSION}_linux_${PACKER_ARCH}.zip$" /tmp/packer_SHA256SUMS | sha256sum -c -
+      unzip -o /tmp/packer.zip -d /usr/local/bin
+      chmod 0755 /usr/local/bin/packer
+      packer version
+      aws sts get-caller-identity --region "$AWS_REGION"
+
+      packer init packer/
+      packer fmt -check -recursive packer/
+      packer validate \
+        -var "aws_region=$AWS_REGION" \
+        -var "subnet_id=$PACKER_SUBNET_ID" \
+        -var "ssh_cidr=$PACKER_SSH_CIDR" \
+        -var "service_name=$SERVICE_NAME" \
+        -var "instance_type=$AMI_BUILD_INSTANCE_TYPE" \
+        -var "source_version=$CI_COMMIT_TAG" \
+        -var "architecture=$AMI_ARCHITECTURE" \
+        packer/
+
+      packer build -on-error=cleanup \
+        -var "aws_region=$AWS_REGION" \
+        -var "subnet_id=$PACKER_SUBNET_ID" \
+        -var "ssh_cidr=$PACKER_SSH_CIDR" \
+        -var "service_name=$SERVICE_NAME" \
+        -var "instance_type=$AMI_BUILD_INSTANCE_TYPE" \
+        -var "source_version=$CI_COMMIT_TAG" \
+        -var "architecture=$AMI_ARCHITECTURE" \
+        packer/
+
+      AMI_ID="$(jq -r '.builds[-1].artifact_id | split(":")[-1]' packer/manifest.json)"
+      [[ "$AMI_ID" =~ ^ami-[a-f0-9]+$ ]] || { echo "ERROR: Could not extract AMI ID from Packer manifest." >&2; exit 1; }
+      aws ec2 wait image-available --region "$AWS_REGION" --image-ids "$AMI_ID"
+
+      IMAGE_INFO="$(aws ec2 describe-images --region "$AWS_REGION" --image-ids "$AMI_ID" --output json)"
+      AMI_ARCHITECTURE="$(jq -r '.Images[0].Architecture' <<<"$IMAGE_INFO")"
+      AMI_STATE="$(jq -r '.Images[0].State' <<<"$IMAGE_INFO")"
+      AMI_VIRTUALIZATION="$(jq -r '.Images[0].VirtualizationType' <<<"$IMAGE_INFO")"
+      AMI_ROOT_DEVICE="$(jq -r '.Images[0].RootDeviceType' <<<"$IMAGE_INFO")"
+      [[ "$AMI_STATE" == available ]] || { echo "ERROR: AMI state is $AMI_STATE." >&2; exit 1; }
+      [[ "$AMI_ARCHITECTURE" == "$EXPECTED_AMI_ARCHITECTURE" ]] || { echo "ERROR: Expected $EXPECTED_AMI_ARCHITECTURE AMI, got $AMI_ARCHITECTURE." >&2; exit 1; }
+      [[ "$AMI_VIRTUALIZATION" == hvm ]] || { echo "ERROR: Expected HVM virtualization, got $AMI_VIRTUALIZATION." >&2; exit 1; }
+      [[ "$AMI_ROOT_DEVICE" == ebs ]] || { echo "ERROR: Expected EBS root device, got $AMI_ROOT_DEVICE." >&2; exit 1; }
+
+      SUPPORTED_ARCHITECTURES="$(aws ec2 describe-instance-types --region "$AWS_REGION" --instance-types "$AMI_VALIDATE_INSTANCE_TYPE" --query 'InstanceTypes[0].ProcessorInfo.SupportedArchitectures' --output json)"
+      jq -e --arg arch "$AMI_ARCHITECTURE" 'index($arch) != null' <<<"$SUPPORTED_ARCHITECTURES" >/dev/null || {
+        echo "ERROR: Instance type $AMI_VALIDATE_INSTANCE_TYPE does not support AMI architecture $AMI_ARCHITECTURE." >&2
+        exit 1
+      }
+
+      AMI_NAME="$(jq -r '.Images[0].Name' <<<"$IMAGE_INFO")"
+      {
+        printf 'VALIDATED_AMI_ID=%s\n' "$AMI_ID"
+        printf 'AMI_ARCHITECTURE=%s\n' "$AMI_ARCHITECTURE"
+        printf 'AMI_NAME=%s\n' "$AMI_NAME"
+      } > ami.env
+      echo "Validated AMI $AMI_ID ($AMI_ARCHITECTURE, $AMI_VIRTUALIZATION, $AMI_ROOT_DEVICE), compatible with $AMI_VALIDATE_INSTANCE_TYPE."
+  artifacts:
+    reports:
+      dotenv: ami.env
+    paths:
+      - packer/manifest.json
+    expire_in: 30 days
+  rules:
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_COMMIT_TAG =~ /^stable-v/'
+    - when: never
+  allow_failure: false
+
+configure_asg:
+  stage: configure_asg
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  image: ubuntu:24.04
+  needs:
+    - job: create_ami_validate
+      artifacts: true
+  script:
+    - |
+      set -Eeuo pipefail
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${SERVICE_NAME:?Set SERVICE_NAME}"
+      : "${VALIDATED_AMI_ID:?Missing validated AMI artifact}"
+      : "${PLATFORM_TEMPLATE_REF:=main}"
+      apt-get update
+      apt-get install -y --no-install-recommends awscli ca-certificates curl git jq
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${AWS_ROLE_ARN:?Set AWS_ROLE_ARN to the least-privilege GitLab OIDC role ARN}"
+      export AWS_DEFAULT_REGION="$AWS_REGION"
+      ASSUME_ROLE_OUTPUT="$(aws sts assume-role-with-web-identity --role-arn "$AWS_ROLE_ARN" --role-session-name "gitlab-$CI_PROJECT_ID-$CI_PIPELINE_ID" --web-identity-token "$AWS_ID_TOKEN" --duration-seconds 3600 --region "$AWS_REGION" --output json)"
+      export AWS_ACCESS_KEY_ID="$(jq -er '.Credentials.AccessKeyId' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SECRET_ACCESS_KEY="$(jq -er '.Credentials.SecretAccessKey' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
+      unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
+      aws sts get-caller-identity --region "$AWS_REGION"
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
+      mkdir -p cicd/scripts
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/configure-asg.sh cicd/scripts/
+      chmod 0755 cicd/scripts/configure-asg.sh
+      aws sts get-caller-identity --region "$AWS_REGION"
+      bash cicd/scripts/configure-asg.sh
+  resource_group: "${SERVICE_NAME}-asg-refresh"
+  interruptible: false
+  rules:
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_COMMIT_TAG =~ /^stable-v/ && $ASG_BOOTSTRAP_RECONCILIATION_READY == "true"'
+    - when: never
+  allow_failure: false
+
+# One Run pipeline interface for all administrator ASG actions.
+# The preview job is intentionally AWS-free and is visible when AWS deployment
+# is disabled (the default), so operators can inspect selected inputs safely.
+admin_asg_action_preview:
+  stage: admin_asg
+  image: alpine:3.20
+  needs: []
+  before_script: []
+  script:
+    - |
+      set -eu
+      # Fixed platform defaults; intentionally not exposed in Run pipeline variables.
+      SCHEDULE_NAME="event_start"
+      SCHEDULE_TIME_ZONE="UTC"
+      case "$PIPELINE_ACTION" in
+        change_instance_type|configure_target_tracking|disable_target_tracking|create_scheduled_scaling|update_scheduled_scaling|delete_scheduled_scaling) ;;
+        *) echo "ERROR: Select a valid PIPELINE_ACTION." >&2; exit 1 ;;
+      esac
+      echo "MOCK/PREVIEW ONLY - no AWS CLI, AWS API, ASG, or Harbor operation is executed."
+      echo "Action: $PIPELINE_ACTION"
+      echo "Service: ${SERVICE_NAME:-not-set}"
+      case "$PIPELINE_ACTION" in
+        change_instance_type) echo "Selected instance: ${TARGET_INSTANCE_TYPE%%__*} (${TARGET_INSTANCE_TYPE#*__})" ;;
+        configure_target_tracking) echo "Target CPU: ${TARGET_CPU_PERCENT}% (scale-in disabled by default: $TARGET_TRACKING_DISABLE_SCALE_IN)" ;;
+        disable_target_tracking) echo "Target Tracking policy: DELETE" ;;
+        create_scheduled_scaling|update_scheduled_scaling)
+          echo "Schedule: ${SCHEDULE_NAME:-event_start}"
+          echo "Recurrence: ${SCHEDULE_RECURRENCE:-not-set} (${SCHEDULE_TIME_ZONE:-UTC})"
+          echo "Capacity: min=${SCHEDULE_MIN_CAPACITY:-not-set} desired=${SCHEDULE_DESIRED_CAPACITY:-not-set}"
+          ;;
+        delete_scheduled_scaling) echo "Schedule to delete: ${SCHEDULE_NAME:-event_start}" ;;
+      esac
+      echo "Safety gates: ENABLE_AWS_DEPLOYMENT=$ENABLE_AWS_DEPLOYMENT; AWS calls are disabled in this preview."
+  rules:
+    - if: '($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $PIPELINE_ACTION != "none" && $ENABLE_AWS_DEPLOYMENT != "true"'
+    - when: never
+  allow_failure: false
+
+# Real administrator actions are a single serialized job. AWS calls require
+# both explicit deployment approval and the action-specific readiness gate.
+admin_asg_action:
+  stage: admin_asg
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: sts.amazonaws.com
+  needs: []
+  image: ubuntu:24.04
+  before_script:
+    - |
+      set -Eeuo pipefail
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${SERVICE_NAME:?Set SERVICE_NAME}"
+      : "${PLATFORM_TEMPLATE_REF:=main}"
+      apt-get update
+      apt-get install -y --no-install-recommends awscli ca-certificates curl git jq
+      : "${AWS_REGION:?Set AWS_REGION}"
+      : "${AWS_ROLE_ARN:?Set AWS_ROLE_ARN to the least-privilege GitLab OIDC role ARN}"
+      export AWS_DEFAULT_REGION="$AWS_REGION"
+      ASSUME_ROLE_OUTPUT="$(aws sts assume-role-with-web-identity --role-arn "$AWS_ROLE_ARN" --role-session-name "gitlab-$CI_PROJECT_ID-$CI_PIPELINE_ID" --web-identity-token "$AWS_ID_TOKEN" --duration-seconds 3600 --region "$AWS_REGION" --output json)"
+      export AWS_ACCESS_KEY_ID="$(jq -er '.Credentials.AccessKeyId' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SECRET_ACCESS_KEY="$(jq -er '.Credentials.SecretAccessKey' <<<"$ASSUME_ROLE_OUTPUT")"
+      export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
+      unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
+      aws sts get-caller-identity --region "$AWS_REGION"
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
+      mkdir -p cicd/scripts cicd/providers/aws
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/change-instance-type.sh cicd/scripts/
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/providers/aws/change-instance-size.sh cicd/providers/aws/
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/configure-target-tracking.sh cicd/scripts/
+      cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/configure-scheduled-scaling.sh cicd/scripts/
+      chmod 0755 cicd/scripts/*.sh cicd/providers/aws/*.sh
+      aws sts get-caller-identity --region "$AWS_REGION"
+  script:
+    - |
+      set -Eeuo pipefail
+      case "$PIPELINE_ACTION" in
+        change_instance_type)
+          : "${TARGET_INSTANCE_TYPE:?Select TARGET_INSTANCE_TYPE}"
+          TARGET_INSTANCE_TYPE="${TARGET_INSTANCE_TYPE%%__*}"
+          export TARGET_INSTANCE_TYPE
+          bash cicd/providers/aws/change-instance-size.sh
+          ;;
+        configure_target_tracking)
+          : "${TARGET_CPU_PERCENT:?Select TARGET_CPU_PERCENT}"
+          export TARGET_TRACKING_ACTION=configure
+          bash cicd/scripts/configure-target-tracking.sh
+          ;;
+        disable_target_tracking)
+          export TARGET_TRACKING_ACTION=disable
+          export TARGET_CPU_PERCENT="${TARGET_CPU_PERCENT:-50}"
+          bash cicd/scripts/configure-target-tracking.sh
+          ;;
+        create_scheduled_scaling|update_scheduled_scaling|delete_scheduled_scaling)
+          # Fixed values stay in the template, not in the operator variable menu.
+          SCHEDULE_NAME="event_start"
+          SCHEDULE_TIME_ZONE="UTC"
+          export SCHEDULE_NAME SCHEDULE_ACTION="${PIPELINE_ACTION%_scheduled_scaling}"
+          export SCHEDULE_RECURRENCE SCHEDULE_TIME_ZONE SCHEDULE_MIN_CAPACITY SCHEDULE_DESIRED_CAPACITY
+          bash cicd/scripts/configure-scheduled-scaling.sh
+          ;;
+        *)
+          echo "ERROR: Unsupported PIPELINE_ACTION: $PIPELINE_ACTION" >&2
+          exit 1
+          ;;
+      esac
+  resource_group: "${SERVICE_NAME}-asg-refresh"
+  interruptible: false
+  rules:
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_PIPELINE_SOURCE == "web" && $PIPELINE_ACTION == "change_instance_type" && $ASG_BOOTSTRAP_RECONCILIATION_READY == "true"'
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_PIPELINE_SOURCE == "web" && $PIPELINE_ACTION == "configure_target_tracking"'
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_PIPELINE_SOURCE == "web" && $PIPELINE_ACTION == "disable_target_tracking"'
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_PIPELINE_SOURCE == "web" && ($PIPELINE_ACTION == "create_scheduled_scaling" || $PIPELINE_ACTION == "update_scheduled_scaling") && $ASG_SCALE_IN_DRAINING_READY == "true"'
+    - if: '$ENABLE_AWS_DEPLOYMENT == "true" && $AWS_DEPLOYMENT_APPROVAL == "CONFIRM-AWS-DEPLOYMENT" && $CI_PIPELINE_SOURCE == "web" && $PIPELINE_ACTION == "delete_scheduled_scaling"'
+    - when: never
+  allow_failure: false
+
+# Direct desired-capacity changes remain intentionally unavailable until
+# ASG termination lifecycle draining is implemented and validated.

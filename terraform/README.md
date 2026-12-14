@@ -1,36 +1,29 @@
-# Terraform
+# Terraform entry points
 
-This directory contains a focused Terraform starting point for the EC2 Auto Scaling Group. It consumes an existing Launch Template, private subnet IDs, and the dedicated ASG health Target Group ARN.
+This repository contains two Terraform layers:
 
-## Scope
+1. `terraform/` — a focused ASG starter configuration that consumes an existing Launch Template, private subnet IDs and dedicated Health Target Group ARN. It is useful for reviewing the ASG contract in isolation.
+2. `providers/aws/ec2-container-platform/terraform/` — the complete reusable platform implementation, including Terraform modules, separate new-VPC and existing-VPC examples, and the composed platform stack.
 
-This configuration manages the ASG only. It does not create the VPC, subnets, Public or Internal ALBs, listener rules, application Target Groups, Launch Template, IAM roles, Health Agent, or application secrets.
+For the complete platform, start with:
+- [Terraform examples](../providers/aws/ec2-container-platform/terraform/examples/README.md)
+- [New VPC validation mode](../providers/aws/ec2-container-platform/terraform/examples/new-vpc/README.md)
+- [Existing VPC customer mode](../providers/aws/ec2-container-platform/terraform/examples/existing-vpc/README.md)
+- [Composed platform stack](../providers/aws/ec2-container-platform/terraform/stacks/ec2-container-platform/README.md)
+- [Network ownership rules](../providers/aws/ec2-container-platform/terraform/NETWORK_OWNERSHIP.md)
 
-The reference architecture has five Target Groups:
+## ASG-only starter contract
 
-| Target Group | Purpose | Attached to ASG |
-|---|---|---:|
-| Public Blue | Public application traffic for the Blue slot | No |
-| Public Green | Public application traffic for the Green slot | No |
-| Internal Blue | Internal application traffic for the Blue slot | No |
-| Internal Green | Internal application traffic for the Green slot | No |
-| Dedicated Health | ASG ELB health evaluation | Yes |
+The focused starter manages the ASG only. It does not create the VPC, subnets, Public or Internal ALBs, listener rules, application Target Groups, Launch Template, IAM roles, Health Agent or application secrets.
 
-Only the dedicated Health Target Group is attached to the ASG. Application Target Groups are registered and deregistered by the deployment/instance bootstrap mechanisms. This prevents an inactive Blue/Green slot from making an otherwise healthy EC2 instance fail ASG health evaluation.
+The platform has four application Target Groups (Public Blue/Green and Internal Blue/Green) plus one dedicated Health Target Group. Only the dedicated Health Target Group is attached to the ASG. Application Target Groups are managed separately by bootstrap and deployment operations.
 
-## Deployment modes
+The default capacity values are zero to avoid accidentally launching instances when someone initializes or plans the starter configuration. Set values deliberately for a real environment.
 
-- **Validation:** create an isolated test VPC and supporting resources in a separate Terraform stack, then pass the resulting subnet, Launch Template, and health Target Group identifiers to this configuration.
-- **Customer production:** use approved resources from the customer's existing VPC. Importing existing resources into Terraform is an explicit state-management decision, not an automatic step.
+## State and apply safety
 
-## Before planning
-
-1. Set the AWS region and environment-specific variables.
-2. Confirm the Launch Template exists and is suitable for the application.
-3. Confirm the dedicated Health Target Group belongs to the intended VPC and reaches the instance health endpoint.
-4. Confirm subnet placement, routing, and security-group rules.
-5. Review the Terraform plan before any apply.
-
-The default capacity values are zero to avoid accidentally launching instances when someone initializes or plans the starter configuration. Set appropriate values deliberately for a real environment.
-
-Terraform state and tfvars files containing sensitive values must not be committed.
+- Keep new-VPC validation and existing-VPC customer modes in separate Terraform roots and state.
+- Use an approved S3 backend with native state locking where configured.
+- Do not commit state, plan files, private keys, real tfvars or credentials.
+- Review the full plan, including replacements, destruction, IAM, public exposure, network changes and cost, before applying.
+- Importing customer-owned resources requires explicit ownership, state and change-management review.
