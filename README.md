@@ -10,53 +10,32 @@ The platform uses one EC2 Auto Scaling Group with Blue and Green application slo
 
 ~~~mermaid
 flowchart TB
-    subgraph Delivery["Application delivery"]
-        direction LR
-        App["Application repository"] --> CI["GitLab CI/CD<br/>Reusable platform template"]
-        CI --> Registry["Container registry"]
-        CI -.-> Terraform["Terraform"]
-    end
-
-    subgraph AWS["AWS environment"]
-        direction TB
-        subgraph Entry["Traffic entry"]
-            direction LR
-            Public["Public ALB"]
-            Internal["Internal ALB"]
-        end
-
-        subgraph Targets["Application Target Groups"]
-            direction LR
-            PubBlue["Public Blue TG"]
-            PubGreen["Public Green TG"]
-            IntBlue["Internal Blue TG"]
-            IntGreen["Internal Green TG"]
-        end
-
-        subgraph ASG["EC2 Auto Scaling Group"]
-            direction LR
-            Blue["Blue application slot"]
-            Green["Green application slot"]
-            Health["Health endpoint"]
-        end
-
-        Public --> PubBlue
-        Public --> PubGreen
-        Internal --> IntBlue
-        Internal --> IntGreen
-        Internal -.-> HealthTG["Dedicated Health TG"]
-        HealthTG --> Health
-
-        PubBlue --> Blue
-        IntBlue --> Blue
-        PubGreen --> Green
-        IntGreen --> Green
-    end
-
-    Registry --> Blue
-    Registry --> Green
-    Terraform -. "provisions infrastructure" .-> AWS
-    CI -. "deploys, validates and promotes" .-> ASG
+  Internet["Internet clients"] --> PublicALB["Public ALB"]
+  VPC["Approved VPC clients"] --> InternalALB["Internal ALB"]
+  PublicALB --> PubBlue["Public Blue TG"]
+  PublicALB --> PubGreen["Public Green TG"]
+  InternalALB --> IntBlue["Internal Blue TG"]
+  InternalALB --> IntGreen["Internal Green TG"]
+  InternalALB --> HealthTG["Dedicated Health TG"]
+  subgraph ASG["Shared ASG"]
+    Fleet["EC2 fleet"]
+    Blue["Blue application slot"]
+    Green["Green application slot"]
+    Agent["Health Agent :9000"]
+    Fleet --> Blue
+    Fleet --> Green
+    Fleet --> Agent
+  end
+  PubBlue --> Fleet
+  PubGreen --> Fleet
+  IntBlue --> Fleet
+  IntGreen --> Fleet
+  HealthTG --> Agent
+  SSM["Atomic SSM deployment state"] --> Fleet
+  GitLab["GitLab CI/CD"] -->|"SSM Run Command"| Fleet
+  Fleet --> TerminationHook["ASG termination lifecycle hook"]
+  TerminationHook --> DrainLambda["Lambda drains all four application target groups"]
+  DrainLambda --> Complete["Complete lifecycle action"]
 ~~~
 
 **Release principle:** deploy the candidate to the inactive slot, validate it, then coordinate the production listener switch across Public and Internal ALBs. The dedicated Health Target Group is separate from the four application Target Groups and provides the ASG health signal.
