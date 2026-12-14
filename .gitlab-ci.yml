@@ -11,8 +11,6 @@ terraform_static_validation:
     - terraform fmt -check -recursive
     - terraform init -backend=false -input=false
     - terraform validate
-  rules:
-    - if: '$CI_PIPELINE_SOURCE'
 
 routing_input_validation:
   stage: validate
@@ -22,5 +20,3 @@ routing_input_validation:
   variables:
     ACTIVE_SLOT: "blue"
     CANDIDATE_SLOT: "green"
-  rules:
-    - if: '$CI_PIPELINE_SOURCE'
