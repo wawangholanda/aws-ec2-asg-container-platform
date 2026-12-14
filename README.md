@@ -35,7 +35,44 @@ test:
 
 Set `PLATFORM_TEMPLATE_REF` in the consuming project to the same reviewed branch or release tag used by the include URL. For production use, pin a release tag such as `stable-v1.0.0`; do not consume `main`.
 
-See [Consumer quick start](docs/consumer-quick-start.md) for the full variable contract and setup sequence.
+### Required application-project variables
+
+Configure these under GitLab **Settings → CI/CD → Variables**. Protect and mask secrets; use environment-scoped variables where appropriate.
+
+| Variable | Purpose |
+|---|---|
+| `SERVICE_NAME` | Unique service identifier |
+| `PLATFORM_TEMPLATE_REF` | Same reviewed tag as the remote include |
+| `AWS_REGION` | Target AWS region |
+| `AWS_ROLE_ARN` | Least-privilege role trusted for this GitLab project/ref |
+| `HARBOR_HOST` | Container registry hostname |
+| `HARBOR_USER_BUILD`, `HARBOR_TOKEN_BUILD` | Registry build credentials |
+| `TARGET_ARCHITECTURE` | `arm64` or `amd64` |
+| `PUBLIC_TG_BLUE_ARN`, `PUBLIC_TG_GREEN_ARN` | Public Blue/Green application Target Groups |
+| `INTERNAL_TG_BLUE_ARN`, `INTERNAL_TG_GREEN_ARN` | Internal Blue/Green application Target Groups |
+| `PUBLIC_STAGING_RULE_ARN`, `INTERNAL_STAGING_RULE_ARN` | Staging listener rules |
+| `PUBLIC_PRODUCTION_RULE_ARN`, `INTERNAL_PRODUCTION_RULE_ARN` | Production listener rules |
+| `PACKER_SUBNET_ID`, `PACKER_SSH_CIDR` | Restricted Packer builder network |
+
+The template also supports optional `PLATFORM_RUNNER_TAG`, `PLATFORM_TEMPLATE_GIT_URL` (approved mirror) and `HARBOR_PROJECT` overrides. See the [consumer quick start](docs/consumer-quick-start.md) for the full variable contract and IAM setup.
+
+### AWS authentication and deployment gates
+
+GitLab generates an OIDC ID token for the AWS jobs; the template exchanges it for short-lived credentials using `AWS_ROLE_ARN`. Do not create long-lived AWS access-key variables.
+
+Keep deployment disabled until OIDC, IAM, SSM, AMI boot, health checks and rollback have passed in an authorized test environment:
+
+| Variable | Safe default |
+|---|---|
+| `ENABLE_AWS_DEPLOYMENT` | `false` |
+| `AWS_DEPLOYMENT_APPROVAL` | empty |
+| `ASG_BOOTSTRAP_RECONCILIATION_READY` | `false` |
+| `ASG_SCALE_IN_DRAINING_READY` | `false` |
+| `RUN_DATABASE_MIGRATIONS` | `false` |
+
+A real AWS deployment requires explicit enablement and the generic confirmation value `CONFIRM-AWS-DEPLOYMENT`. The SSM deployment document must be published separately by an authorized administrator; the application role should only invoke its approved version.
+
+**Current access status:** this GitHub repository is still Private. External application repositories can use the raw GitHub include only after the repository is made Public or an accessible mirror is published.
 
 ## Architecture
 
