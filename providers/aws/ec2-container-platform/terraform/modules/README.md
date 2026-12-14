@@ -45,7 +45,7 @@ Pin module sources to a reviewed release tag when consuming them:
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/wawangholanda/ec2-container-platform.git//terraform/modules/network?ref=v1.0.0"
+  source = "git::https://github.com/wawangholanda/aws-ec2-asg-container-platform.git//providers/aws/ec2-container-platform/terraform/modules/network?ref=stable-v1.0.0"
 }
 ```
 
