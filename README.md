@@ -19,8 +19,8 @@ flowchart TB
   InternalALB --> HealthTG["Dedicated Health TG"]
   subgraph ASG["Shared ASG"]
     Fleet["EC2 fleet"]
-    Blue["Blue application slot"]
-    Green["Green application slot"]
+    Blue["Blue containers"]
+    Green["Green containers"]
     Agent["Health Agent :9000"]
     Fleet --> Blue
     Fleet --> Green
