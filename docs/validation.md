@@ -9,7 +9,7 @@ The current validation pipeline checks Terraform formatting and static configura
 Run from the repository root:
 
 ```bash
-./scripts/terraform-check.sh
+bash scripts/terraform-check.sh
 ```
 
 The script runs:
@@ -24,7 +24,7 @@ The backend is disabled during initialization. No AWS resources are created or c
 Valid candidate pair:
 
 ```bash
-ACTIVE_SLOT=blue CANDIDATE_SLOT=green ./scripts/validate-routing.sh
+ACTIVE_SLOT=blue CANDIDATE_SLOT=green bash scripts/validate-routing.sh
 ```
 
 Reverse pair:
