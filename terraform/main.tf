@@ -16,11 +16,9 @@ resource "aws_autoscaling_group" "this" {
   health_check_type         = "ELB"
   health_check_grace_period = var.health_check_grace_period
 
-  # Blue/Green application groups receive application traffic.
-  # The dedicated health group is included for ASG ELB health evaluation.
+  # Only the dedicated health target group participates in ASG ELB health.
+  # Application target groups are managed separately for Blue/Green routing.
   target_group_arns = [
-    var.blue_target_group_arn,
-    var.green_target_group_arn,
     var.health_check_target_group_arn
   ]
 
