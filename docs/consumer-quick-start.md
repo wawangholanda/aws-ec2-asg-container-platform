@@ -17,7 +17,7 @@ test:
     - ./scripts/test.sh
 ```
 
-The include URL and `PLATFORM_TEMPLATE_REF` must point to the same tag. The pipeline clones this public repository at that ref to retrieve the shared scripts, Packer files and runtime assets.
+The include URL and `PLATFORM_TEMPLATE_REF` must point to the same tag. The pipeline clones this public repository at that ref to retrieve the shared scripts, Packer files and runtime assets. Runners need outbound HTTPS access to the configured Git remote and HashiCorp release downloads. Set `PLATFORM_TEMPLATE_GIT_URL` only when using an approved mirror; the default points to this public GitHub repository.
 
 ## 2. Required application variables
 
@@ -27,6 +27,7 @@ Set these as GitLab project/group variables. Mark credentials and sensitive valu
 |---|---|
 | `SERVICE_NAME` | Stable service identifier, unique within the platform |
 | `PLATFORM_TEMPLATE_REF` | Same reviewed tag as the remote include URL, e.g. `stable-v1.0.0` |
+| `PLATFORM_TEMPLATE_GIT_URL` | Optional Git clone URL override when using an approved mirror |
 | `AWS_REGION` | Deployment region |
 | `HARBOR_HOST` | Container registry hostname |
 | `HARBOR_USER_BUILD`, `HARBOR_TOKEN_BUILD` | Registry build credentials |
