@@ -2,6 +2,8 @@
 
 This guide configures an application repository to consume the shared pipeline. The application repository does not copy the shared deployment scripts.
 
+**Access prerequisite:** this GitHub repository is currently private. The remote include URL and default anonymous Git clone become usable by external projects only after the repository is made public. Alternatively, publish an accessible GitLab mirror and use its project include; ensure the runners can read the same pinned release ref.
+
 ## 1. Add the remote include
 
 Use a reviewed release tag in the URL:
