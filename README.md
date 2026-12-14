@@ -2,7 +2,7 @@
 
 A reusable GitLab CI/CD and Terraform platform for deploying Dockerized applications on Amazon EC2 Auto Scaling Groups with coordinated Blue/Green traffic management.
 
-This repository is the public, versioned distribution of the reusable platform. Application repositories consume the GitLab template; they do not copy the deployment pipeline implementation into each application repository.
+This repository is the versioned distribution of the reusable platform, prepared for public consumption after final validation and release. Application repositories consume the GitLab template; they do not copy the deployment pipeline implementation into each application repository.
 
 **Service proposal:** [AWS Container Platform for Startups — Lean, Scalable & Zero-Downtime](https://wawangholanda.github.io/portfolio/aws-ec2-auto-scaling-container-platform/)
 
