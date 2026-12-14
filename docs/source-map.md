@@ -1,6 +1,6 @@
 # Source map and update process
 
-This repository is the public, versioned distribution of reusable platform assets. The organization repositories remain the engineering source of truth; this repository vendors a reviewed snapshot so application projects can consume one stable public ref.
+This repository is the versioned distribution of reusable platform assets. GitHub visibility is currently private; external consumers cannot fetch the raw include or clone the repository anonymously until it is made public or an accessible mirror is published. The organization repositories remain the engineering source of truth; this repository vendors a reviewed snapshot so application projects can consume one stable public ref.
 
 | Public distribution path | Maintained source | Notes |
 |---|---|---|
