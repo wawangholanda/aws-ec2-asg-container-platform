@@ -18,6 +18,7 @@ variables:
   AWS_DEFAULT_REGION: ""
   HARBOR_HOST: ""
   PLATFORM_TEMPLATE_REF: "main"
+  PLATFORM_TEMPLATE_GIT_URL: "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git"
   # Use the explicitly configured deployment runner for this platform pipeline.
   PLATFORM_RUNNER_TAG: "deployment-runner"
   # Migrations run once on a single SSM-managed instance only when explicitly enabled.
@@ -208,7 +209,7 @@ build_and_push:
       : "${INTERNAL_PRODUCTION_RULE_ARN:?Set INTERNAL_PRODUCTION_RULE_ARN}"
       : "${PLATFORM_TEMPLATE_REF:=main}"
       command -v git >/dev/null 2>&1 || { echo "ERROR: git is required to fetch shared assets." >&2; exit 1; }
-      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git" /tmp/platform-template
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
       mkdir -p cicd/scripts cicd/docker
       cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/deploy-via-ssm.sh cicd/scripts/
       cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/alb-routing.sh cicd/scripts/
@@ -307,7 +308,7 @@ create_ami_validate:
       export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
       unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
       aws sts get-caller-identity --region "$AWS_REGION"
-      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git" /tmp/platform-template
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
       mkdir -p packer/scripts
       cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/ec2-container-platform.pkr.hcl packer/
       cp /tmp/platform-template/providers/aws/ec2-container-platform/packer/scripts/install-runtime.sh packer/scripts/
@@ -424,7 +425,7 @@ configure_asg:
       export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
       unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
       aws sts get-caller-identity --region "$AWS_REGION"
-      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git" /tmp/platform-template
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
       mkdir -p cicd/scripts
       cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/configure-asg.sh cicd/scripts/
       chmod 0755 cicd/scripts/configure-asg.sh
@@ -501,7 +502,7 @@ admin_asg_action:
       export AWS_SESSION_TOKEN="$(jq -er '.Credentials.SessionToken' <<<"$ASSUME_ROLE_OUTPUT")"
       unset ASSUME_ROLE_OUTPUT AWS_ID_TOKEN
       aws sts get-caller-identity --region "$AWS_REGION"
-      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "https://github.com/wawangholanda/aws-ec2-asg-container-platform.git" /tmp/platform-template
+      git clone --quiet --depth 1 --branch "$PLATFORM_TEMPLATE_REF" "$PLATFORM_TEMPLATE_GIT_URL" /tmp/platform-template
       mkdir -p cicd/scripts cicd/providers/aws
       cp /tmp/platform-template/templates/aws-ec2-container-platform/scripts/change-instance-type.sh cicd/scripts/
       cp /tmp/platform-template/templates/aws-ec2-container-platform/providers/aws/change-instance-size.sh cicd/providers/aws/
