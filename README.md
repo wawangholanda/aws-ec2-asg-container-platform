@@ -54,4 +54,16 @@ This is a reusable platform reference and proposal implementation. A completed l
 
 ## Support the project
 
-If this project is useful to you, you can support its continued development with a donation. **Donation link/details will be added here.**
+If this project is useful to you, you can support its continued development.
+
+**Indonesia — QRIS**
+
+Scan the QRIS code below to support the project:
+
+[![Support via QRIS](https://raw.githubusercontent.com/wawangholanda/wawangholanda.github.io/master/assets/images/qris.png)](https://raw.githubusercontent.com/wawangholanda/wawangholanda.github.io/master/assets/images/qris.png)
+
+**International — Ko-fi**
+
+[☕ Support via Ko-fi](https://ko-fi.com/wawangholanda)
+
+Thank you for supporting open-source learning and continued development.
