@@ -76,12 +76,16 @@ Do not treat the architecture description as evidence that AWS resources have al
 
 ## Repository structure
 
-The repository will be organized as the implementation and validation artifacts are added:
+Current repository layout:
 
-- `docs/` — architecture notes, design decisions, and operational documentation.
-- `terraform/` — reusable Terraform configuration for the reference environment.
-- `scripts/` — validation and helper scripts.
-- `.gitignore` — excludes local state, credentials, and generated files.
+- [`docs/architecture.md`](docs/architecture.md) — logical components, request flow, health checks, and validation versus production deployment modes.
+- [`docs/blue-green-deployment.md`](docs/blue-green-deployment.md) — release stages, promotion safeguards, rollback, and capacity considerations.
+- [`terraform/`](terraform/) — starter ASG configuration that consumes an existing Launch Template, subnets, and Blue/Green/health target groups.
+- [`scripts/terraform-check.sh`](scripts/terraform-check.sh) — Terraform formatting, initialization, and static validation helper.
+- [`scripts/validate-routing.sh`](scripts/validate-routing.sh) — local validation of active and candidate Blue/Green slot inputs.
+- [`.gitignore`](.gitignore) — excludes Terraform state, variable files, credentials, and local artifacts.
+
+The Terraform starter does not create a VPC, ALBs, listeners, target groups, IAM roles, or application secrets. See [`terraform/README.md`](terraform/README.md) before using it.
 
 ## Security notes
 
