@@ -1,0 +1,24 @@
+[Unit]
+Description=EC2 Container Platform boot-time application reconciliation
+Wants=network-online.target
+After=network-online.target docker.service snap.amazon-ssm-agent.amazon-ssm-agent.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/ecp-reconcile.env
+ExecStart=/usr/local/sbin/ecp-reconcile.sh
+ExecStop=/usr/local/sbin/ecp-deregister-targets.sh
+TimeoutStartSec=15min
+TimeoutStopSec=60s
+Restart=on-failure
+RestartSec=30s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

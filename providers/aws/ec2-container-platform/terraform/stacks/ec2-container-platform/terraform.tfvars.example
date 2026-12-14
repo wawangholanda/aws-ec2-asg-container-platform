@@ -1,0 +1,32 @@
+name                         = "ecp-service"
+service_name                 = "REPLACE_WITH_EXACT_REPOSITORY_SLUG"
+image_repository             = "REPLACE_WITH_REGISTRY_HOST/PROJECT/REPOSITORY"
+aws_region                   = "REPLACE_WITH_AWS_REGION"
+
+vpc_id                       = "REPLACE_WITH_VPC_ID"
+public_subnet_ids            = ["REPLACE_WITH_PUBLIC_SUBNET_A", "REPLACE_WITH_PUBLIC_SUBNET_B"]
+private_subnet_ids           = ["REPLACE_WITH_PRIVATE_SUBNET_A", "REPLACE_WITH_PRIVATE_SUBNET_B"]
+
+public_ingress_cidrs         = ["REPLACE_WITH_APPROVED_PUBLIC_CIDR"]
+internal_ingress_cidrs       = ["REPLACE_WITH_APPROVED_INTERNAL_CIDR"]
+
+public_alb_certificate_arn   = "arn:aws:acm:REPLACE_WITH_AWS_REGION:REPLACE_WITH_ACCOUNT_ID:certificate/REPLACE_WITH_PUBLIC_CERTIFICATE_ID"
+internal_alb_certificate_arn = "arn:aws:acm:REPLACE_WITH_AWS_REGION:REPLACE_WITH_ACCOUNT_ID:certificate/REPLACE_WITH_INTERNAL_CERTIFICATE_ID"
+
+lambda_kms_key_arn            = "arn:aws:kms:REPLACE_WITH_AWS_REGION:REPLACE_WITH_ACCOUNT_ID:key/REPLACE_WITH_LAMBDA_KMS_KEY_ID"
+cloudwatch_log_kms_key_arn    = "arn:aws:kms:REPLACE_WITH_AWS_REGION:REPLACE_WITH_ACCOUNT_ID:key/REPLACE_WITH_LOG_KMS_KEY_ID"
+public_alb_waf_web_acl_arn    = "arn:aws:wafv2:REPLACE_WITH_AWS_REGION:REPLACE_WITH_ACCOUNT_ID:regional/webacl/REPLACE_WITH_WEB_ACL_NAME/REPLACE_WITH_WEB_ACL_ID"
+
+public_staging_host_header   = "staging.example.invalid"
+internal_staging_host_header = "staging.internal.example.invalid"
+ami_id                       = "REPLACE_WITH_APPROVED_ARM64_AMI_ID"
+
+asg_min_size                 = 1
+asg_desired_capacity         = 1
+asg_max_size                 = 2
+
+tags = {
+  Project     = "REPLACE_WITH_PROJECT"
+  Environment = "REPLACE_WITH_ENVIRONMENT"
+  ManagedBy   = "Terraform"
+}

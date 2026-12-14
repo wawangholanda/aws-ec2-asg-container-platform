@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Restricted deployment entrypoint for EC2 Container Platform. This document does not accept arbitrary shell commands. Requires SSM Agent 3.3.2746.0 or later for ENV_VAR interpolation.",
+  "parameters": {
+    "Environment": {
+      "type": "String",
+      "description": "Deployment environment.",
+      "allowedValues": [
+        "staging",
+        "production"
+      ],
+      "interpolationType": "ENV_VAR"
+    },
+    "Operation": {
+      "type": "String",
+      "description": "Fixed host operation; arbitrary command text is not accepted.",
+      "allowedValues": [
+        "deploy",
+        "migrate",
+        "health-sync",
+        "cleanup"
+      ],
+      "interpolationType": "ENV_VAR"
+    },
+    "ImageUri": {
+      "type": "String",
+      "description": "Immutable image URI; the host entrypoint verifies it matches the service repository allowlist in SSM.",
+      "minChars": 1,
+      "maxChars": 255,
+      "allowedPattern": "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,254}$",
+      "interpolationType": "ENV_VAR"
+    },
+    "Version": {
+      "type": "String",
+      "description": "Application version or immutable release identifier.",
+      "minChars": 1,
+      "maxChars": 128,
+      "allowedPattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$",
+      "interpolationType": "ENV_VAR"
+    },
+    "TargetSlot": {
+      "type": "String",
+      "description": "Blue/Green slot affected by the fixed operation.",
+      "allowedValues": [
+        "blue",
+        "green"
+      ],
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "invokeFixedDeploymentEntrypoint",
+      "precondition": {
+        "StringEquals": [
+          "platformType",
+          "Linux"
+        ]
+      },
+      "inputs": {
+        "runCommand": [
+          "set -eu",
+          "test -x /usr/local/sbin/ecp-deploy",
+          "exec /usr/local/sbin/ecp-deploy"
+        ]
+      }
+    }
+  ]
+}

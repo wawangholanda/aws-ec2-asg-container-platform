@@ -4,13 +4,30 @@ stages:
 terraform_static_validation:
   stage: validate
   image:
-    name: hashicorp/terraform:1.9.8
+    name: hashicorp/terraform:1.15.8
     entrypoint: [""]
   script:
-    - cd terraform
     - terraform fmt -check -recursive
-    - terraform init -backend=false -input=false
-    - terraform validate
+    - |
+      set -eu
+      for dir in \
+        terraform \
+        providers/aws/ec2-container-platform/terraform/examples/new-vpc \
+        providers/aws/ec2-container-platform/terraform/examples/existing-vpc \
+        providers/aws/ec2-container-platform/terraform/stacks/ec2-container-platform
+      do
+        echo "Validating Terraform root: $dir"
+        terraform -chdir="$dir" init -backend=false -input=false
+        terraform -chdir="$dir" validate
+      done
+
+shell_mock_validation:
+  stage: validate
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache bash findutils jq coreutils shellcheck
+  script:
+    - bash tests/aws-ec2-container-platform/run-shell-validation.sh
 
 routing_input_validation:
   stage: validate
@@ -20,3 +37,34 @@ routing_input_validation:
   variables:
     ACTIVE_SLOT: "blue"
     CANDIDATE_SLOT: "green"
+
+packer_static_validation:
+  stage: validate
+  image: ubuntu:24.04
+  script:
+    - |
+      set -eu
+      PACKER_VERSION="1.16.3"
+      apt-get update
+      apt-get install -y --no-install-recommends ca-certificates curl unzip
+      PACKER_ARCH="$(dpkg --print-architecture)"
+      case "$PACKER_ARCH" in
+        amd64) PACKER_ARCH=amd64 ;;
+        arm64) PACKER_ARCH=arm64 ;;
+        *) echo "Unsupported runner architecture: $PACKER_ARCH" >&2; exit 1 ;;
+      esac
+      curl --fail --silent --show-error --location "https://releases.hashicorp.com/packer/${PACKER_VERSION}/packer_${PACKER_VERSION}_linux_${PACKER_ARCH}.zip" -o /tmp/packer.zip
+      curl --fail --silent --show-error --location "https://releases.hashicorp.com/packer/${PACKER_VERSION}/packer_${PACKER_VERSION}_SHA256SUMS" -o /tmp/packer_SHA256SUMS
+      grep "packer_${PACKER_VERSION}_linux_${PACKER_ARCH}.zip$" /tmp/packer_SHA256SUMS | sha256sum -c -
+      unzip -o /tmp/packer.zip -d /usr/local/bin
+      packer init providers/aws/ec2-container-platform/packer/
+      packer fmt -check -recursive providers/aws/ec2-container-platform/packer/
+      packer validate \
+        -var "aws_region=us-east-1" \
+        -var "subnet_id=subnet-00000000" \
+        -var "ssh_cidr=192.0.2.0/24" \
+        -var "service_name=validation" \
+        -var "instance_type=t4g.small" \
+        -var "source_version=validation" \
+        -var "architecture=arm64" \
+        providers/aws/ec2-container-platform/packer/

@@ -1,56 +1,57 @@
-# CI/CD Workflow
+# GitLab CI/CD Workflow
 
-## Purpose
+## Reusable application pipeline
 
-This document describes the intended application delivery workflow and the limited validation pipeline currently included in this repository.
-
-The checked-in `.gitlab-ci.yml` performs repository-level validation only. It does not build or publish an application image, connect to AWS, change ALB listener rules, or deploy containers.
-
-## Current repository pipeline
+Application repositories include `templates/gitlab/ec2-container-platform.yml` from a reviewed public release tag. The application owns its test job; the shared template owns the common container build and deployment workflow.
 
 ```mermaid
 flowchart TD
-  A[Git push or merge request] --> B[Terraform static validation]
-  A --> C[Blue/Green routing input validation]
-  B --> D[fmt check]
-  D --> E[init with backend disabled]
-  E --> F[terraform validate]
-  C --> G[Validate active and candidate slots]
-  F --> H[Pipeline result]
-  G --> H
+  A[Application commit or stable release tag] --> B[Application test job]
+  B --> C[Build and push immutable image]
+  C --> D[Deploy candidate to staging]
+  D --> E[Deploy production on stable release]
+  E --> F[Build and validate clean runtime AMI]
+  F --> G[Configure ASG with validated AMI]
+  G --> H[Optional scaling and admin operations]
 ```
 
-## Intended customer application delivery workflow
+## Pipeline stages
 
-The production delivery pipeline is an implementation workstream and must be integrated with the customer's application repository, registry, AWS identity, and deployment mechanism.
+| Stage | Purpose | Trigger / guard |
+|---|---|---|
+| `test` | Application-owned tests and checks | Defined by consuming application |
+| `build` | Build and push immutable image digest | `development` branch or `stable-v*` tag |
+| `staging` | Deploy candidate to staging slot | Explicit AWS deployment enablement and approval |
+| `production` | Promote release to production | Stable release tag plus staging dependency and approval |
+| `create_ami_validate` | Build a clean runtime AMI with Packer and verify architecture/state | Stable release and deployment approval |
+| `configure_asg` | Perform guarded ASG Instance Refresh using validated AMI | Stable release and deployment approval |
+| `configure_scaling` | Configure Target Tracking and scheduled scaling | Explicit administrative action and safety gates |
+| `admin_asg` | Preview or execute an approved ASG administrative action | Web pipeline action selector and explicit approval |
 
-```mermaid
-flowchart TD
-  A[Commit or release tag] --> B[Source tests and security checks]
-  B --> C[Build container image]
-  C --> D[Publish immutable image]
-  D --> E[Deploy to inactive Blue/Green slot]
-  E --> F[Candidate readiness checks]
-  F --> G[Application smoke tests]
-  G --> H{Both traffic paths ready?}
-  H -- No --> I[Stop promotion and investigate]
-  H -- Yes --> J[Promote Public and Internal production listeners]
-  J --> K[Verify both listener states and application health]
-  K --> L{Acceptance checks pass?}
-  L -- Yes --> M[Keep new slot active; retain previous slot for rollback]
-  L -- No --> N[Restore both listeners to previous slot]
-  N --> O[Verify rollback]
+The exact jobs and rules are defined in [the reusable GitLab template](../templates/gitlab/ec2-container-platform.yml). The root `.gitlab-ci.yml` in this repository is a separate validation pipeline; it does not deploy this repository to AWS.
+
+## Deployment and promotion safety
+
+- The pipeline publishes an immutable image digest and passes that digest to downstream deployment jobs.
+- Staging and production deployments use separate SSM Parameter Store paths.
+- Public and Internal listener rules are managed as a coordinated pair.
+- The deployment helper verifies candidate target health before promotion and attempts rollback if the second listener update fails.
+- ASG AMI and instance-type refreshes remain blocked until boot reconciliation is explicitly declared ready.
+- Target Tracking scale-in is disabled by default; scale-in and scheduled actions remain gated by termination-draining readiness.
+- Database migrations are opt-in and disabled by default.
+
+## Approval defaults
+
+```text
+ENABLE_AWS_DEPLOYMENT=false
+AWS_DEPLOYMENT_APPROVAL=
+ASG_BOOTSTRAP_RECONCILIATION_READY=false
+ASG_SCALE_IN_DRAINING_READY=false
+RUN_DATABASE_MIGRATIONS=false
 ```
 
-## Promotion and rollback requirements
+Real AWS jobs require an authorized operator to enable deployment and provide the generic confirmation value `CONFIRM-AWS-DEPLOYMENT`. Readiness flags must only be enabled after their corresponding live integration tests pass. They are not a substitute for review or change approval.
 
-- Public and Internal production traffic must move to the same intended release slot when both serve the application.
-- Candidate readiness must be checked independently on both traffic paths.
-- The previous image and release configuration must remain available during the rollback window.
-- Listener updates must be followed by explicit verification; do not assume two separate ALB updates are atomic.
-- Database changes must follow a backward-compatible migration strategy. Listener rollback cannot reverse destructive data changes.
-- CI/CD permissions must be scoped to the target environment and required AWS actions only.
+## Validation boundary
 
-## Implementation boundary
-
-The application deployment stages above are design guidance, not a claim that a production deployment pipeline is already implemented. Customer-specific pipeline jobs, IAM permissions, secrets integration, deployment scripts, and rollback automation must be designed and tested against the target environment.
+The root validation pipeline runs Terraform static validation and AWS-mocked shell regression tests. It does not provision AWS resources. GitLab CI Lint, IAM/OIDC validation, AMI build and staging canary tests must be run in an explicitly authorized environment before production use.

@@ -1,0 +1,5 @@
+bucket       = "REPLACE_WITH_APPROVED_TERRAFORM_STATE_BUCKET"
+key          = "ec2-container-platform/production/REPLACE_WITH_CUSTOMER/REPLACE_WITH_ENVIRONMENT/terraform.tfstate"
+region       = "REPLACE_WITH_AWS_REGION"
+encrypt      = true
+use_lockfile = true

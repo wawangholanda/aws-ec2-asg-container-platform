@@ -1,0 +1,11 @@
+aws_region   = "REPLACE_WITH_AWS_REGION"
+name         = "ecp-existing"
+service_name = "example-service"
+vpc_id       = "vpc-REPLACE_ME"
+public_subnet_ids  = ["subnet-PUBLIC_A", "subnet-PUBLIC_B"]
+private_subnet_ids = ["subnet-PRIVATE_A", "subnet-PRIVATE_B"]
+internal_ingress_cidrs = ["192.0.2.0/24"]
+ami_id       = "ami-REPLACE_WITH_VALID_ARM64_AMI_ID"
+
+# instance_type defaults to t4g.small.
+# ASG defaults: min=1, desired=1, max=2.

@@ -1,0 +1,11 @@
+aws_region         = "REPLACE_WITH_AWS_REGION"
+name               = "ecp-new-vpc-example"
+service_name       = "example-service"
+ami_id             = "ami-REPLACE_WITH_VALID_ARM64_AMI_ID"
+availability_zones = ["REPLACE_WITH_AZ_A", "REPLACE_WITH_AZ_B"]
+
+# Review the CIDRs before applying. NAT Gateway incurs hourly and data charges.
+enable_nat_gateway = true
+
+# instance_type defaults to t4g.small.
+# ASG defaults: min=1, desired=1, max=2.

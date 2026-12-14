@@ -1,0 +1,90 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadPlatformAsgParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter"
+      ],
+      "Resource": "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/*"
+    },
+    {
+      "Sid": "PublishCiManagedAsgParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:PutParameter"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/launch_template/version",
+        "arn:aws:ssm:ap-southeast-3:__AWS_ACCOUNT_ID__:parameter/ec2-container-platform/services/yourservice/asg/launch_template/ami_id"
+      ]
+    },
+    {
+      "Sid": "CreateServiceLaunchTemplateVersions",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateLaunchTemplateVersion"
+      ],
+      "Resource": "arn:aws:ec2:ap-southeast-3:__AWS_ACCOUNT_ID__:launch-template/your-launch-template-id"
+    },
+    {
+      "Sid": "ReadEc2ArchitectureAndLaunchTemplateData",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeImages",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeLaunchTemplateVersions",
+        "ec2:DescribeInstanceTypeOfferings"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DescribePlatformAutoScalingState",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:DescribeAutoScalingGroups",
+        "autoscaling:DescribeInstanceRefreshes",
+        "autoscaling:DescribeScheduledActions"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "UpdatePlatformAutoScalingGroup",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:UpdateAutoScalingGroup",
+        "autoscaling:StartInstanceRefresh",
+        "autoscaling:RollbackInstanceRefresh"
+      ],
+      "Resource": "arn:aws:autoscaling:ap-southeast-3:__AWS_ACCOUNT_ID__:autoScalingGroup:*:autoScalingGroupName/your-asg-name",
+      "Condition": {
+        "StringEquals": {
+          "autoscaling:ResourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "ManagePlatformScalingPoliciesAndSchedules",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:PutScalingPolicy",
+        "autoscaling:DeletePolicy",
+        "autoscaling:PutScheduledUpdateGroupAction",
+        "autoscaling:DeleteScheduledAction"
+      ],
+      "Resource": "arn:aws:autoscaling:ap-southeast-3:__AWS_ACCOUNT_ID__:autoScalingGroup:*:autoScalingGroupName/your-asg-name",
+      "Condition": {
+        "StringEquals": {
+          "autoscaling:ResourceTag/Service": "yourservice"
+        }
+      }
+    },
+    {
+      "Sid": "ReadAsgHealthTargetGroupStatus",
+      "Effect": "Allow",
+      "Action": "elasticloadbalancing:DescribeTargetHealth",
+      "Resource": "*"
+    }
+  ]
+}
