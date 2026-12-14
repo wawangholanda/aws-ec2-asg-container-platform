@@ -19,7 +19,7 @@ The application repository owns its test job, Dockerfile, service name, applicat
 
 ## Consume from an application repository
 
-GitLab supports a remote include, so the application project can consume this public template without access to this repository as a private GitLab project:
+GitLab supports a remote include, so an application project can consume this template without copying its implementation. **Visibility prerequisite:** the GitHub repository is currently private. The raw GitHub include and unauthenticated clone shown below will only work for external consumers after the repository is made public, or after an equivalent public GitLab mirror is published. Do not use the snippet with the current private visibility.
 
 ```yaml
 include:
