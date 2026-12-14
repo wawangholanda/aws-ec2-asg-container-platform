@@ -29,18 +29,8 @@ variable "subnet_ids" {
   type        = list(string)
 }
 
-variable "blue_target_group_arn" {
-  description = "ARN of the Blue application target group."
-  type        = string
-}
-
-variable "green_target_group_arn" {
-  description = "ARN of the Green application target group."
-  type        = string
-}
-
 variable "health_check_target_group_arn" {
-  description = "Dedicated target group used for ASG ELB health checks."
+  description = "ARN of the dedicated health target group attached to the ASG."
   type        = string
 }
 
