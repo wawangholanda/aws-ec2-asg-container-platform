@@ -10,39 +10,53 @@ The platform uses one EC2 Auto Scaling Group with Blue and Green application slo
 
 ~~~mermaid
 flowchart TB
-    Dev["Application repository"] --> CI["GitLab CI/CD<br/>Reusable platform template"]
-    CI --> Registry["Container registry"]
-    CI --> Infra["Terraform<br/>Infrastructure lifecycle"]
+    subgraph Delivery["Application delivery"]
+        direction LR
+        App["Application repository"] --> CI["GitLab CI/CD<br/>Reusable platform template"]
+        CI --> Registry["Container registry"]
+        CI -.-> Terraform["Terraform"]
+    end
 
     subgraph AWS["AWS environment"]
-        subgraph Traffic["Application entry points"]
+        direction TB
+        subgraph Entry["Traffic entry"]
+            direction LR
             Public["Public ALB"]
             Internal["Internal ALB"]
         end
 
-        subgraph Fleet["EC2 Auto Scaling Group"]
-            Blue["Blue application slot"]
-            Green["Green application slot"]
-            Health["Instance health endpoint"]
+        subgraph Targets["Application Target Groups"]
+            direction LR
+            PubBlue["Public Blue TG"]
+            PubGreen["Public Green TG"]
+            IntBlue["Internal Blue TG"]
+            IntGreen["Internal Green TG"]
         end
 
-        Public --> PubBlue["Public Blue TG"]
-        Public --> PubGreen["Public Green TG"]
-        Internal --> IntBlue["Internal Blue TG"]
-        Internal --> IntGreen["Internal Green TG"]
-        Internal --> HealthTG["Dedicated Health TG"]
+        subgraph ASG["EC2 Auto Scaling Group"]
+            direction LR
+            Blue["Blue application slot"]
+            Green["Green application slot"]
+            Health["Health endpoint"]
+        end
+
+        Public --> PubBlue
+        Public --> PubGreen
+        Internal --> IntBlue
+        Internal --> IntGreen
+        Internal -.-> HealthTG["Dedicated Health TG"]
+        HealthTG --> Health
 
         PubBlue --> Blue
-        PubGreen --> Green
         IntBlue --> Blue
+        PubGreen --> Green
         IntGreen --> Green
-        HealthTG --> Health
     end
 
     Registry --> Blue
     Registry --> Green
-    Infra -. "provisions and configures" .-> AWS
-    CI -. "deploy, validate, promote / rollback" .-> Fleet
+    Terraform -. "provisions infrastructure" .-> AWS
+    CI -. "deploys, validates and promotes" .-> ASG
 ~~~
 
 **Release principle:** deploy the candidate to the inactive slot, validate it, then coordinate the production listener switch across Public and Internal ALBs. The dedicated Health Target Group is separate from the four application Target Groups and provides the ASG health signal.
